@@ -118,8 +118,16 @@ async def choose():
 
 url,provider,an,pn,ae,pe=asyncio.run(choose())
 path=BASE+'/ws_feed.env'
+# Anche le letture RPC del paper devono essere gratuite: se usiamo Alchemy free
+# riutilizziamo la stessa chiave per HTTP RPC, altrimenti il RPC pubblico Solana.
+if 'alchemy.com/v2/' in url:
+    key=url.rsplit('/v2/',1)[1].strip()
+    rpc_url='https://solana-mainnet.g.alchemy.com/v2/'+key
+else:
+    rpc_url='https://api.mainnet-beta.solana.com'
 with open(path,'w') as f:
     f.write('export BTTCOIN_WS_URLS=%s\n' % url)
+    f.write('export BTTCOIN_RPC_URL=%s\n' % rpc_url)
 os.chmod(path,0o600)
 print('provider='+provider+' alchemy_events='+str(an)+' public_events='+str(pn))
 if ae and ae not in ('no_key',''): print('alchemy_probe='+ae)
@@ -160,6 +168,7 @@ if [ "${REPORT_WEBHOOK:-}" != "" ]; then
     echo active=$(systemctl is-active bttcoin.service 2>/dev/null || true)
     echo feed_mode=ws
     echo provider_file=$(if [ -f $BASE/ws_feed.env ]; then echo yes; else echo no; fi)
+    echo rpc_free_configured=$(grep -q BTTCOIN_RPC_URL $BASE/ws_feed.env 2>/dev/null && echo yes || echo no)
     sudo journalctl -u bttcoin.service -n 12 --no-pager 2>/dev/null | sed -E 's#(v2/)[A-Za-z0-9_-]{8,128}#\1<redacted>#g; s/(x-token|token|key)[^[:space:]]*/\1=<redacted>/Ig' | tail -12 || true
   } | curl -fsS -m 10 -X POST -H "Content-Type: text/plain" --data-binary @- "$REPORT_WEBHOOK" >/dev/null 2>&1 || true
 fi
