@@ -101,7 +101,12 @@ for unit in ['sniper-live.service','bttcoin.service']:
         continue
     lines=txt.splitlines()
     pre=[l for l in lines if 'preconf' in l.lower()]
-    print(unit,'lines',len(lines),'preconf_lines',len(pre),'first_preconf', (pre[0][:160] if pre else '-'))
+    
+    def redact(x):
+        x=re.sub(r'(?i)(token|key|secret|x-token)([=:\\s]+)[^\\s,;]+', r'\\1\\2<redacted>', x)
+        x=re.sub(r'https?://[^\\s,;]+', '<url>', x)
+        return x
+    print(unit,'lines',len(lines),'preconf_lines',len(pre),'first_preconf', (redact(pre[0][:160]) if pre else '-'))
     metrics={}
     for ln in lines:
         for name,val in re.findall(r'\b([A-Za-z_]*(?:latency|ms)[A-Za-z_]*)\s*[=:]\s*([0-9]+(?:\.[0-9]+)?)',ln,re.I):
@@ -110,3 +115,8 @@ for unit in ['sniper-live.service','bttcoin.service']:
         print(' ',name,stats(xs))
 print('\nEND_REPORT')
 PY
+
+if [ "${REPORT_WEBHOOK:-}" != "" ]; then
+  curl -fsS -m 10 -X POST -H "Content-Type: text/plain" --data-binary "@$OUT" "$REPORT_WEBHOOK" >/dev/null 2>&1 || true
+  echo report_uploaded=attempted
+fi
