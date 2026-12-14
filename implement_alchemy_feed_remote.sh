@@ -43,13 +43,14 @@ def load_env(path):
 def candidates(env):
     seen = set()
     for name, val in env.items():
-        if 'ALCHEMY' not in name.upper() or not val:
+        lv = val.lower()
+        if 'alchemy' not in name.upper() and 'alchemy' not in lv:
             continue
         vals = []
-        m = re.search(r'/v2/([A-Za-z0-9_\-]{16,128})', val)
+        m = re.search(r'/v2/([A-Za-z0-9_\-]{8,128})', val)
         if m:
             vals.append(m.group(1))
-        if re.fullmatch(r'[A-Za-z0-9_\-]{16,128}', val):
+        if 'alchemy' in name.upper() and re.fullmatch(r'[A-Za-z0-9_\-]{8,128}', val):
             vals.append(val)
         for key in vals:
             if key not in seen:
@@ -185,11 +186,12 @@ except Exception:
     raise SystemExit
 seen=set()
 for name,val in env.items():
-    if 'ALCHEMY' not in name.upper() or not val: continue
+    lv=val.lower()
+    if 'ALCHEMY' not in name.upper() and 'alchemy' not in lv: continue
     vals=[]
-    m=re.search(r'/v2/([A-Za-z0-9_\-]{16,128})',val)
+    m=re.search(r'/v2/([A-Za-z0-9_\-]{8,128})',val)
     if m: vals.append(m.group(1))
-    if re.fullmatch(r'[A-Za-z0-9_\-]{16,128}',val): vals.append(val)
+    if 'ALCHEMY' in name.upper() and re.fullmatch(r'[A-Za-z0-9_\-]{8,128}',val): vals.append(val)
     for key in vals:
         if key in seen: continue
         seen.add(key)
