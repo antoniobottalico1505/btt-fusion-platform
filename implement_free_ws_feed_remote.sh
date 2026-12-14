@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+trap 'if [ "${REPORT_WEBHOOK:-}" != "" ]; then echo "FREE_WS_FEED_ERROR line=$LINENO" | curl -fsS -m 10 -X POST -H "Content-Type: text/plain" --data-binary @- "$REPORT_WEBHOOK" >/dev/null 2>&1 || true; fi' ERR
 BASE=/home/ubuntu/starfund
 WRAP=$BASE/bttcoin_momentum_run.sh
 STAMP=$(date +%Y%m%d_%H%M%S)
@@ -7,10 +8,16 @@ cd "$BASE"
 cp bttcoin.py "bttcoin.py.bak_wsfeed_$STAMP"
 cp "$WRAP" "$WRAP.bak_wsfeed_$STAMP" 2>/dev/null || true
 # websockets deve esistere nel Python che usa il servizio
+PYWS=python3
 if [ -x "$BASE/.venv/bin/python" ]; then
-  "$BASE/.venv/bin/python" -m pip install -q websockets >/dev/null 2>&1 || true
+  PYWS="$BASE/.venv/bin/python"
 fi
-python3 -m pip install --user -q websockets >/dev/null 2>&1 || true
+if ! "$PYWS" -c 'import websockets' >/dev/null 2>&1; then
+  "$PYWS" -m pip install -q websockets >/dev/null 2>&1 || "$PYWS" -m pip install -q --break-system-packages websockets >/dev/null 2>&1 || true
+fi
+if ! python3 -c 'import websockets' >/dev/null 2>&1; then
+  python3 -m pip install --user -q websockets >/dev/null 2>&1 || python3 -m pip install --user -q --break-system-packages websockets >/dev/null 2>&1 || true
+fi
 curl -fsSL 'https://raw.githubusercontent.com/antoniobottalico1505/btt-fusion-platform/tmp-latency-payload/apply_ws_feed_patch.py' -o apply_ws_feed_patch.py
 python3 apply_ws_feed_patch.py
 if [ -x "$BASE/.venv/bin/python" ]; then
@@ -19,7 +26,7 @@ else
   python3 -m py_compile bttcoin.py
 fi
 # Scelta provider websocket gratuito per feed narrow: Alchemy standard free se esiste una chiave valida, altrimenti websocket pubblico Solana.
-python3 - <<'PY'
+"$PYWS" - <<'PY'
 import asyncio, glob, json, os, re, stat, time
 import websockets
 BASE='/home/ubuntu/starfund'
