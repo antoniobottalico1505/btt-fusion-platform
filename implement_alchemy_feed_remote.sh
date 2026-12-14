@@ -6,7 +6,7 @@ TEST=$BASE/test_alchemy_geyser.py
 STAMP=$(date +%Y%m%d_%H%M%S)
 
 cat > "$TEST" <<'PY'
-import asyncio, os, re, sys, time
+import asyncio, glob, os, re, sys, time
 import grpc
 sys.path.insert(0, '/home/ubuntu/starfund/geyser_pb')
 import geyser_pb2 as gpb
@@ -19,43 +19,72 @@ ENDPOINTS = [
     'solana-mainnet.streaming.alchemy.com:443',
 ]
 
-def load_env(path):
-    out = {}
-    try:
-        with open(path, 'r', errors='ignore') as f:
-            for raw in f:
-                line = raw.strip()
-                if not line or line.startswith('#') or '=' not in line:
-                    continue
-                if line.startswith('export '):
-                    line = line[7:].lstrip()
-                k, v = line.split('=', 1)
-                k = k.strip()
-                v = v.strip().strip('\r')
-                if len(v) >= 2 and ((v[0] == v[-1] == '"') or (v[0] == v[-1] == "'")):
-                    v = v[1:-1]
-                if k:
-                    out[k] = v
-    except Exception:
-        pass
+SOURCE_PATHS = [ENV_PATH]
+
+def source_paths():
+    pats = [
+        ENV_PATH,
+        '/etc/systemd/system/*sniper*',
+        '/home/ubuntu/starfund/*sniper*service*',
+        '/home/ubuntu/starfund/backups/*sniper*',
+    ]
+    out = []
+    for pat in pats:
+        for path in sorted(glob.glob(pat)):
+            if os.path.isfile(path) and path not in out:
+                out.append(path)
     return out
 
-def candidates(env):
-    seen = set()
-    for name, val in env.items():
-        lv = val.lower()
-        if 'alchemy' not in name.upper() and 'alchemy' not in lv:
+def read_sources():
+    for path in source_paths():
+        try:
+            if os.path.getsize(path) > 2_000_000:
+                continue
+            txt = open(path, 'r', errors='ignore').read()
+        except Exception:
             continue
-        vals = []
-        m = re.search(r'/v2/([A-Za-z0-9_\-]{8,128})', val)
-        if m:
-            vals.append(m.group(1))
-        if 'alchemy' in name.upper() and re.fullmatch(r'[A-Za-z0-9_\-]{8,128}', val):
-            vals.append(val)
-        for key in vals:
+        yield os.path.basename(path), txt
+
+def parse_env_lines(txt):
+    out = {}
+    for raw in txt.splitlines():
+        line = raw.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        if line.startswith('export '):
+            line = line[7:].lstrip()
+        k, v = line.split('=', 1)
+        k = k.strip()
+        v = v.strip().strip('\r')
+        if len(v) >= 2 and ((v[0] == v[-1] == '"') or (v[0] == v[-1] == "'")):
+            v = v[1:-1]
+        if k:
+            out[k] = v
+    return out
+
+def candidates():
+    seen = set()
+    sources = list(read_sources())
+    for label, txt in sources:
+        for m in re.finditer(r'alchemy\.com/v2/([A-Za-z0-9_\-]{8,128})', txt, re.I):
+            key = m.group(1)
             if key not in seen:
                 seen.add(key)
-                yield name, key
+                yield label + ':url', key
+        for name, val in parse_env_lines(txt).items():
+            lv = val.lower()
+            if 'alchemy' not in name.upper() and 'alchemy' not in lv:
+                continue
+            vals = []
+            m = re.search(r'/v2/([A-Za-z0-9_\-]{8,128})', val)
+            if m:
+                vals.append(m.group(1))
+            if 'alchemy' in name.upper() and re.fullmatch(r'[A-Za-z0-9_\-]{8,128}', val):
+                vals.append(val)
+            for key in vals:
+                if key not in seen:
+                    seen.add(key)
+                    yield label + ':' + name, key
 
 async def probe(key, endpoint, timeout=22):
     ch = grpc.aio.secure_channel(endpoint, grpc.ssl_channel_credentials(), options=[
@@ -104,10 +133,9 @@ async def probe(key, endpoint, timeout=22):
             pass
 
 async def main():
-    env = load_env(ENV_PATH)
-    cands = list(candidates(env))
+    cands = list(candidates())
     if not cands:
-        print('ALCHEMY_TEST_FAIL no_candidate_vars')
+        print('ALCHEMY_TEST_FAIL no_candidate_vars scanned_sources=%d' % len(source_paths()))
         return 2
     errors = []
     for name, key in cands[:5]:
@@ -171,35 +199,51 @@ export BTTCOIN_EXIT_LOOP_SLEEP_S=0.03
 BTTCOIN_TRITON_GRPC_URL_SAVE=${BTTCOIN_GRPC_URL:-}
 BTTCOIN_TRITON_GRPC_TOKEN_SAVE=${BTTCOIN_GRPC_TOKEN:-}
 ALCHEMY_EXPORTS=$(/home/ubuntu/starfund/.venv/bin/python - <<'PY' 2>/dev/null
-import re, shlex
-path='/home/ubuntu/starfund/.env'
-env={}
-try:
-    for raw in open(path,'r',errors='ignore'):
+import glob, os, re, shlex
+pats=[
+    '/home/ubuntu/starfund/.env',
+    '/etc/systemd/system/*sniper*',
+    '/home/ubuntu/starfund/*sniper*service*',
+    '/home/ubuntu/starfund/backups/*sniper*',
+]
+paths=[]
+for pat in pats:
+    for path in sorted(glob.glob(pat)):
+        if os.path.isfile(path) and path not in paths: paths.append(path)
+seen=set()
+def emit(key):
+    if key in seen: return False
+    seen.add(key)
+    print('export BTTCOIN_GRPC_TOKEN='+shlex.quote(key))
+    print('export BTTCOIN_GRPC_URL=solana-mainnet-fra.streaming.alchemy.com:443')
+    print('export BTTCOIN_GRPC_URLS=solana-mainnet-fra.streaming.alchemy.com:443')
+    print('export BTTCOIN_FEED_PROVIDER=alchemy_yellowstone_fra')
+    return True
+for path in paths:
+    try:
+        if os.path.getsize(path)>2_000_000: continue
+        txt=open(path,'r',errors='ignore').read()
+    except Exception:
+        continue
+    m=re.search(r'alchemy\.com/v2/([A-Za-z0-9_\-]{8,128})',txt,re.I)
+    if m and emit(m.group(1)): raise SystemExit
+    env={}
+    for raw in txt.splitlines():
         line=raw.strip()
         if not line or line.startswith('#') or '=' not in line: continue
         if line.startswith('export '): line=line[7:].lstrip()
         k,v=line.split('=',1); k=k.strip(); v=v.strip().strip('\r')
         if len(v)>=2 and ((v[0]==v[-1]=='"') or (v[0]==v[-1]=="'")): v=v[1:-1]
         env[k]=v
-except Exception:
-    raise SystemExit
-seen=set()
-for name,val in env.items():
-    lv=val.lower()
-    if 'ALCHEMY' not in name.upper() and 'alchemy' not in lv: continue
-    vals=[]
-    m=re.search(r'/v2/([A-Za-z0-9_\-]{8,128})',val)
-    if m: vals.append(m.group(1))
-    if 'ALCHEMY' in name.upper() and re.fullmatch(r'[A-Za-z0-9_\-]{8,128}',val): vals.append(val)
-    for key in vals:
-        if key in seen: continue
-        seen.add(key)
-        print('export BTTCOIN_GRPC_TOKEN='+shlex.quote(key))
-        print('export BTTCOIN_GRPC_URL=solana-mainnet-fra.streaming.alchemy.com:443')
-        print('export BTTCOIN_GRPC_URLS=solana-mainnet-fra.streaming.alchemy.com:443')
-        print('export BTTCOIN_FEED_PROVIDER=alchemy_yellowstone_fra')
-        raise SystemExit
+    for name,val in env.items():
+        lv=val.lower()
+        if 'ALCHEMY' not in name.upper() and 'alchemy' not in lv: continue
+        vals=[]
+        m=re.search(r'/v2/([A-Za-z0-9_\-]{8,128})',val)
+        if m: vals.append(m.group(1))
+        if 'ALCHEMY' in name.upper() and re.fullmatch(r'[A-Za-z0-9_\-]{8,128}',val): vals.append(val)
+        for key in vals:
+            if emit(key): raise SystemExit
 PY
 )
 if [ -n "$ALCHEMY_EXPORTS" ]; then
