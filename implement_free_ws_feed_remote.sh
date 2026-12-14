@@ -18,7 +18,7 @@ if [ -x "$BASE/.venv/bin/python" ]; then
 else
   python3 -m py_compile bttcoin.py
 fi
-# Scelta provider websocket gratuito: Alchemy standard free se esiste una chiave e risponde, altrimenti websocket pubblico Solana.
+# Scelta provider websocket gratuito per feed narrow: Alchemy standard free se esiste una chiave valida, altrimenti websocket pubblico Solana.
 python3 - <<'PY'
 import asyncio, glob, json, os, re, stat, time
 import websockets
@@ -61,11 +61,21 @@ def key_candidates():
             if key not in seen:
                 seen.add(key); yield key
 
+ALPH='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+def b58enc(b):
+    n=int.from_bytes(b,'big'); out=''
+    while n:
+        n,r=divmod(n,58); out=ALPH[r]+out
+    return '1'*(len(b)-len(b.lstrip(b'\0')))+out
+
 async def probe(ws_url, seconds=6):
-    n=0; err=None
+    # Per il feed narrow ci interessa solo sapere se il provider accetta logsSubscribe;
+    # non serve ascoltare il firehose. Usiamo una pubkey valida random e chiudiamo subito.
+    err=None; ok=0
     try:
-        async with websockets.connect(ws_url,ping_interval=20,ping_timeout=15,max_size=16*1024*1024,close_timeout=3) as ws:
-            await ws.send(json.dumps({'jsonrpc':'2.0','id':1,'method':'logsSubscribe','params':[{'mentions':[EVENT_AUTH]},{'commitment':'processed'}]}))
+        async with websockets.connect(ws_url,ping_interval=20,ping_timeout=15,max_size=2*1024*1024,close_timeout=3) as ws:
+            key=b58enc(os.urandom(32))
+            await ws.send(json.dumps({'jsonrpc':'2.0','id':1,'method':'logsSubscribe','params':[{'mentions':[key]},{'commitment':'processed'}]}))
             start=time.monotonic()
             while time.monotonic()-start<seconds:
                 try:
@@ -76,11 +86,11 @@ async def probe(ws_url, seconds=6):
                 except Exception: continue
                 if msg.get('error'):
                     err=str(msg.get('error'))[:100]; break
-                val=((msg.get('params') or {}).get('result') or {}).get('value') or {}
-                if val.get('signature') and not val.get('err'): n+=1
+                if msg.get('id')==1 and msg.get('result') is not None:
+                    ok=1; break
     except Exception as e:
         err=type(e).__name__
-    return n,err
+    return ok,err
 
 async def choose():
     alch_n=0; alch_err='no_key'; alch_url=''
@@ -92,11 +102,12 @@ async def choose():
         alch_err=err or 'no_events'
     pub_url='wss://api.mainnet-beta.solana.com'
     pub_n,pub_err=await probe(pub_url,5)
-    # Il feed program-wide PumpSwap e' troppo largo per il free tier Alchemy:
-    # misurato circa 2.5MB/s, cioe' oltre 500 CU/s contro il limite free ~300 CU/s.
-    # Per questa modalita' usiamo quindi il websocket pubblico Solana; Alchemy resta
-    # sensato solo con sottoscrizioni narrow per-pool o PAYG.
-    return pub_url,'public_solana',alch_n,pub_n,alch_err,pub_err
+    # Con feed narrow per-pool Alchemy free torna sostenibile: niente firehose broad.
+    # Se una chiave free valida esiste e accetta logsSubscribe, preferiamo l'endpoint
+    # dedicato Frankfurt; altrimenti fallback sul websocket pubblico Solana.
+    if alch_url and alch_n:
+        return alch_url,'alchemy_free_narrow',alch_n,pub_n,alch_err,pub_err
+    return pub_url,'public_solana_narrow',alch_n,pub_n,alch_err,pub_err
 
 url,provider,an,pn,ae,pe=asyncio.run(choose())
 path=BASE+'/ws_feed.env'
@@ -122,6 +133,9 @@ if idx<0: raise RuntimeError('exec non trovato nel wrapper')
 block='''if [ -f /home/ubuntu/starfund/ws_feed.env ]; then . /home/ubuntu/starfund/ws_feed.env; fi
 export BTTCOIN_FEED_MODE=ws
 export BTTCOIN_PAPER_LATENCY_MS=140
+export BTTCOIN_WS_POOL_SHARDS=5
+export BTTCOIN_WS_POOLS_PER_SHARD=100
+export BTTCOIN_WS_SUBSCRIBE_DELAY=0.15
 '''
 s=s[:idx]+block+s[idx:]
 open(p,'w').write(s)
