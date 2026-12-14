@@ -85,7 +85,7 @@ async def probe(ws_url, seconds=6):
 async def choose():
     alch_n=0; alch_err='no_key'; alch_url=''
     for key in key_candidates():
-        url='wss://solana-mainnet.g.alchemy.com/v2/'+key
+        url='wss://solana-mainnet-fra.streaming.alchemy.com/v2/'+key
         n,err=await probe(url,5)
         if n>0:
             alch_url=url; alch_n=n; alch_err=''; break
@@ -119,6 +119,7 @@ idx=s.rfind('exec ')
 if idx<0: raise RuntimeError('exec non trovato nel wrapper')
 block='''if [ -f /home/ubuntu/starfund/ws_feed.env ]; then . /home/ubuntu/starfund/ws_feed.env; fi
 export BTTCOIN_FEED_MODE=ws
+export BTTCOIN_PAPER_LATENCY_MS=140
 '''
 s=s[:idx]+block+s[idx:]
 open(p,'w').write(s)
