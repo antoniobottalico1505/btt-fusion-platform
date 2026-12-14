@@ -61,6 +61,10 @@ feed_code = r'''async def feed_ws_logs(bot, ws_url):
                             continue
                         ctx = result.get("context") or {}
                         slot = int(ctx.get("slot") or 0)
+                        # La maggior parte delle tx che menzionano il programma non emette eventi swap:
+                        # scartarle qui evita centinaia di chiamate inutili al parser ogni secondo.
+                        if not any(ln.startswith("Program data: Z/RSHyz1") or ln.startswith("Program data: Pi83CqUD") for ln in logs):
+                            continue
                         bot.last_feed_ts = time.time()
                         bot.on_pumpswap_tx(slot, logs, sig)
                     except Exception as e:
