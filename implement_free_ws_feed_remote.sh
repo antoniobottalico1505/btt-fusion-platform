@@ -20,8 +20,10 @@ if ! python3 -c 'import websockets' >/dev/null 2>&1; then
 fi
 curl -fsSL 'https://raw.githubusercontent.com/antoniobottalico1505/btt-fusion-platform/tmp-latency-payload/apply_ws_feed_patch.py' -o apply_ws_feed_patch.py
 curl -fsSL 'https://raw.githubusercontent.com/antoniobottalico1505/btt-fusion-platform/tmp-latency-payload/apply_canonical_pool_patch.py' -o apply_canonical_pool_patch.py
+curl -fsSL 'https://raw.githubusercontent.com/antoniobottalico1505/btt-fusion-platform/tmp-latency-payload/apply_rpc_rotation_patch.py' -o apply_rpc_rotation_patch.py
 python3 apply_ws_feed_patch.py
 python3 apply_canonical_pool_patch.py
+python3 apply_rpc_rotation_patch.py
 if [ -x "$BASE/.venv/bin/python" ]; then
   "$BASE/.venv/bin/python" -m py_compile bttcoin.py
 else
@@ -124,9 +126,9 @@ path=BASE+'/ws_feed.env'
 # riutilizziamo la stessa chiave per HTTP RPC, altrimenti il RPC pubblico Solana.
 if 'alchemy.com/v2/' in url:
     key=url.rsplit('/v2/',1)[1].strip()
-    rpc_url='https://solana-mainnet.g.alchemy.com/v2/'+key
+    rpc_url='https://solana-mainnet.g.alchemy.com/v2/'+key+',https://solana-rpc.publicnode.com,https://api.mainnet-beta.solana.com'
 else:
-    rpc_url='https://api.mainnet-beta.solana.com'
+    rpc_url='https://solana-rpc.publicnode.com,https://api.mainnet-beta.solana.com'
 with open(path,'w') as f:
     f.write('export BTTCOIN_WS_URLS=%s\n' % url)
     f.write('export BTTCOIN_RPC_URL=%s\n' % rpc_url)
@@ -141,7 +143,7 @@ p='/home/ubuntu/starfund/bttcoin_momentum_run.sh'
 s=open(p).read()
 lines=[]
 for line in s.splitlines():
-    if line.startswith('export BTTCOIN_FEED_MODE=') or line.startswith('export BTTCOIN_WS_URL') or 'ws_feed.env' in line:
+    if line.startswith('export BTTCOIN_FEED_MODE=') or line.startswith('export BTTCOIN_WS_URL') or line.startswith('export BTTCOIN_PAPER_LATENCY_MS=') or line.startswith('export BTTCOIN_MAX_POOL_RESOLVE=') or 'ws_feed.env' in line:
         continue
     lines.append(line)
 s='\n'.join(lines)+'\n'
@@ -149,10 +151,11 @@ idx=s.rfind('exec ')
 if idx<0: raise RuntimeError('exec non trovato nel wrapper')
 block='''if [ -f /home/ubuntu/starfund/ws_feed.env ]; then . /home/ubuntu/starfund/ws_feed.env; fi
 export BTTCOIN_FEED_MODE=ws
-export BTTCOIN_PAPER_LATENCY_MS=140
+export BTTCOIN_PAPER_LATENCY_MS=400
 export BTTCOIN_WS_POOL_SHARDS=5
 export BTTCOIN_WS_POOLS_PER_SHARD=100
 export BTTCOIN_WS_SUBSCRIBE_DELAY=0.4
+export BTTCOIN_MAX_POOL_RESOLVE=0
 '''
 s=s[:idx]+block+s[idx:]
 open(p,'w').write(s)
