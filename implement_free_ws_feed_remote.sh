@@ -92,8 +92,10 @@ async def choose():
         alch_err=err or 'no_events'
     pub_url='wss://api.mainnet-beta.solana.com'
     pub_n,pub_err=await probe(pub_url,5)
-    if alch_url and alch_n>=5:
-        return alch_url,'alchemy_free',alch_n,pub_n,alch_err,pub_err
+    # Il feed program-wide PumpSwap e' troppo largo per il free tier Alchemy:
+    # misurato circa 2.5MB/s, cioe' oltre 500 CU/s contro il limite free ~300 CU/s.
+    # Per questa modalita' usiamo quindi il websocket pubblico Solana; Alchemy resta
+    # sensato solo con sottoscrizioni narrow per-pool o PAYG.
     return pub_url,'public_solana',alch_n,pub_n,alch_err,pub_err
 
 url,provider,an,pn,ae,pe=asyncio.run(choose())
