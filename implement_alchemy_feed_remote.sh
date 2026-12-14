@@ -23,6 +23,7 @@ SOURCE_PATHS = [ENV_PATH]
 
 def source_paths():
     pats = [
+        '/home/ubuntu/starfund/alchemy.key',
         ENV_PATH,
         '/etc/systemd/system/*sniper*',
         '/home/ubuntu/starfund/*sniper*service*',
@@ -66,6 +67,11 @@ def candidates():
     seen = set()
     sources = list(read_sources())
     for label, txt in sources:
+        if label == 'alchemy.key':
+            rawkey = txt.strip().strip('\r')
+            if re.fullmatch(r'[A-Za-z0-9_\-]{8,128}', rawkey) and rawkey not in seen:
+                seen.add(rawkey)
+                yield label + ':bare', rawkey
         for m in re.finditer(r'alchemy\.com/v2/([A-Za-z0-9_\-]{8,128})', txt, re.I):
             key = m.group(1)
             if key not in seen:
@@ -201,6 +207,7 @@ BTTCOIN_TRITON_GRPC_TOKEN_SAVE=${BTTCOIN_GRPC_TOKEN:-}
 ALCHEMY_EXPORTS=$(/home/ubuntu/starfund/.venv/bin/python - <<'PY' 2>/dev/null
 import glob, os, re, shlex
 pats=[
+    '/home/ubuntu/starfund/alchemy.key',
     '/home/ubuntu/starfund/.env',
     '/etc/systemd/system/*sniper*',
     '/home/ubuntu/starfund/*sniper*service*',
@@ -225,6 +232,9 @@ for path in paths:
         txt=open(path,'r',errors='ignore').read()
     except Exception:
         continue
+    if os.path.basename(path)=='alchemy.key':
+        rawkey=txt.strip().strip('\r')
+        if re.fullmatch(r'[A-Za-z0-9_\-]{8,128}',rawkey) and emit(rawkey): raise SystemExit
     m=re.search(r'alchemy\.com/v2/([A-Za-z0-9_\-]{8,128})',txt,re.I)
     if m and emit(m.group(1)): raise SystemExit
     env={}
