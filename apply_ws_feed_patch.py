@@ -10,7 +10,7 @@ if 'WS_POOL_SHARDS' not in s:
     anchor = 'SEEN_SIG_CACHE = int(E("BTTCOIN_SEEN_SIG_CACHE", "150000"))\n'
     if anchor not in s:
         raise SystemExit('missing ws config anchor')
-    s = s.replace(anchor, anchor + 'WS_POOL_SHARDS = int(E("BTTCOIN_WS_POOL_SHARDS", "5"))\nWS_POOLS_PER_SHARD = int(E("BTTCOIN_WS_POOLS_PER_SHARD", "100"))\nWS_SUBSCRIBE_DELAY = float(E("BTTCOIN_WS_SUBSCRIBE_DELAY", "0.15"))\n', 1)
+    s = s.replace(anchor, anchor + 'WS_POOL_SHARDS = int(E("BTTCOIN_WS_POOL_SHARDS", "5"))\nWS_POOLS_PER_SHARD = int(E("BTTCOIN_WS_POOLS_PER_SHARD", "100"))\nWS_SUBSCRIBE_DELAY = float(E("BTTCOIN_WS_SUBSCRIBE_DELAY", "0.4"))\n', 1)
 # 1) Prefilter dei Program data swap: riduce molto il costo del feed websocket ad alto volume.
 if 'payload.startswith("Z/RSHyz1")' not in s:
     old = '''        try:

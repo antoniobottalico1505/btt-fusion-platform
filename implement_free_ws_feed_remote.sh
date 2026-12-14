@@ -135,7 +135,7 @@ export BTTCOIN_FEED_MODE=ws
 export BTTCOIN_PAPER_LATENCY_MS=140
 export BTTCOIN_WS_POOL_SHARDS=5
 export BTTCOIN_WS_POOLS_PER_SHARD=100
-export BTTCOIN_WS_SUBSCRIBE_DELAY=0.15
+export BTTCOIN_WS_SUBSCRIBE_DELAY=0.4
 '''
 s=s[:idx]+block+s[idx:]
 open(p,'w').write(s)
