@@ -19,7 +19,9 @@ if ! python3 -c 'import websockets' >/dev/null 2>&1; then
   python3 -m pip install --user -q websockets >/dev/null 2>&1 || python3 -m pip install --user -q --break-system-packages websockets >/dev/null 2>&1 || true
 fi
 curl -fsSL 'https://raw.githubusercontent.com/antoniobottalico1505/btt-fusion-platform/tmp-latency-payload/apply_ws_feed_patch.py' -o apply_ws_feed_patch.py
+curl -fsSL 'https://raw.githubusercontent.com/antoniobottalico1505/btt-fusion-platform/tmp-latency-payload/apply_canonical_pool_patch.py' -o apply_canonical_pool_patch.py
 python3 apply_ws_feed_patch.py
+python3 apply_canonical_pool_patch.py
 if [ -x "$BASE/.venv/bin/python" ]; then
   "$BASE/.venv/bin/python" -m py_compile bttcoin.py
 else
